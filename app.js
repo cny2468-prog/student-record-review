@@ -268,6 +268,7 @@ byId('replace-file').addEventListener('click', reset);
 byId('restart').addEventListener('click', reset);
 more.addEventListener('click', () => renderIssues(false));
 studentFilter.addEventListener('change', () => renderIssues(true));
+setBusy(false);
 window.addEventListener('pagehide', () => {
   if (!staged) return;
   if (globalThis.studentReviewTransport) {
