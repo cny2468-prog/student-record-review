@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <title>생기부 살펴보기</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./browser-entry.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="./" aria-label="생기부 살펴보기 처음 화면"><span class="brand-icon" aria-hidden="true">✓</span> 생기부 살펴보기</a>
+      <span class="local"><span aria-hidden="true"></span> 로컬 검토</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <header class="intro">
+      <h1>학교생활기록부 검토</h1>
+      <p>학생 이름을 가린 뒤 문장 표현과 학교생활기록부 기재 기준을 확인합니다.</p>
+    </header>
+    <ol class="steps" aria-label="검토 단계">
+      <li aria-current="step"><span>1</span> 파일 열기</li>
+      <li><span>2</span> 학생 정보 확인</li>
+      <li><span>3</span> 결과 검토</li>
+    </ol>
+    <div class="layout">
+      <div class="primary">
+        <p id="error" class="error" role="alert" hidden></p>
+        <section id="upload-panel" class="panel" aria-labelledby="upload-title">
+          <h2 id="upload-title" tabindex="-1">검토할 파일 열기</h2>
+          <div id="drop" class="drop">
+            <div class="file-icon" aria-hidden="true"><span></span></div>
+            <strong>파일을 이곳에 끌어다 놓으세요</strong>
+            <p>PDF, HWPX, TXT · 최대 15MB</p>
+            <button id="choose" class="button">파일 선택</button>
+            <input id="file" type="file" accept=".pdf,.hwpx,.txt" hidden>
+          </div>
+          <div class="panel-foot"><span>검토 과정을 먼저 살펴볼 수 있어요.</span><button id="sample" class="link-button">예시로 시작 <span aria-hidden="true">→</span></button></div>
+        </section>
+        <section id="mask-panel" class="panel" aria-labelledby="mask-title" hidden>
+          <h2 id="mask-title" tabindex="-1">학생 정보 확인</h2>
+          <p id="mask-status" class="mask-status"></p>
+          <p id="scan-note" class="hint" hidden></p>
+          <form id="mask-form" autocomplete="off">
+            <label for="names">추가로 가릴 이름</label>
+            <textarea id="names" maxlength="500" rows="3" spellcheck="false" aria-describedby="name-help"></textarea>
+            <p id="name-help" class="hint">자동으로 찾지 못한 이름은 문서에 적힌 표기로 입력하세요. 여러 이름은 쉼표나 줄바꿈으로 구분합니다.</p>
+            <label id="no-name-label" class="check" hidden><input id="no-name" type="checkbox"> 가릴 학생 이름이 없음을 확인했습니다.</label>
+            <label for="show-names" class="check"><input id="show-names" type="checkbox"> 결과에 실제 학생 이름 표시</label>
+            <p class="hint">학번과 학년·반·번호는 이름 표시 여부와 관계없이 확인할 수 있습니다.</p>
+            <label for="grade">학년 선택 <span class="hint">· 2026학년도 임원 기간 점검</span></label>
+            <select id="grade">
+              <option value="">학년 미지정</option>
+              <option value="lower">1·2학년</option>
+              <option value="senior">3학년</option>
+            </select>
+            <div class="actions"><button type="button" id="replace-file" class="secondary">다른 파일 열기</button><button id="run" class="button" type="submit">가린 문서 검토</button></div>
+          </form>
+        </section>
+        <section id="results-panel" class="panel" aria-labelledby="results-title" hidden>
+          <div class="result-top"><div><h2 id="results-title" tabindex="-1">검토 결과</h2><p id="summary" class="hint"></p></div><button id="restart" class="secondary">새 검토</button></div>
+          <p id="single-student" class="issue-location" hidden></p>
+          <div id="student-filter-wrap" hidden><label for="student-filter">학생별로 보기</label><select id="student-filter"></select></div>
+          <div id="filters" class="filters" role="group" aria-label="검토 항목 보기"></div>
+          <p id="filter-status" class="sr-only" aria-live="polite"></p>
+          <div id="issues"></div>
+          <button id="more" class="secondary more" hidden>다음 항목 보기</button>
+          <details class="document guide-checklist">
+            <summary>나이스에서 직접 확인할 기재 기준</summary>
+            <ul>
+              <li>1·2학년은 1·2학기 과목별 세부능력 및 특기사항을 모두 작성했는지 확인합니다. 3학년은 한 학기에 모아 입력한 내용도 반영되는지 확인합니다.</li>
+              <li>동아리는 창체 연계 봉사가 있는 날의 누가기록과 이수시간을 확인합니다. 진로는 담임교사가 출결을 마감한 뒤 창체 연계 봉사 누가기록을 확인합니다.</li>
+              <li>담임은 주소 반영 여부와 학생과 함께 확인한 창체 내용을 점검합니다. 행동특성 누가기록은 학기당 1회 이상 입력을 권장합니다.</li>
+            </ul>
+          </details>
+          <details class="document"><summary>이름을 가린 전체 본문 보기</summary><pre id="document-text"></pre></details>
+        </section>
+        <p id="loading" class="loading" role="status" hidden></p>
+      </div>
+      <aside aria-label="검토 안내">
+        <section class="panel guide">
+          <h2>검토 항목</h2>
+          <ul>
+            <li><span class="guide-icon typo" aria-hidden="true">✓</span><div><strong>오타·띄어쓰기</strong><p>자주 틀리는 표기와 문장부호</p></div></li>
+            <li><span class="guide-icon english" aria-hidden="true">Aa</span><div><strong>영어 표기</strong><p>영어 단어, 약어, 혼용 표기</p></div></li>
+            <li><span class="guide-icon context" aria-hidden="true">≋</span><div><strong>어색한 표현</strong><p>겹치는 표현과 어색한 문장 구조</p></div></li>
+            <li><span class="guide-icon guide-rule" aria-hidden="true">§</span><div><strong>기재 기준</strong><p>11.25. 학교생활기록부 기재 연수자료</p></div></li>
+          </ul>
+        </section>
+        <section class="privacy"><span class="privacy-icon" aria-hidden="true">◇</span><div><h2>파일은 브라우저 안에서만 처리</h2><p>학생 이름은 기본으로 가립니다. 본문과 결과는 외부로 보내지 않습니다.</p></div></section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>
