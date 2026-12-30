@@ -1,5 +1,5 @@
 import { allowedGuideEnglish, checkRecordGuide } from './record-guide.mjs';
-import { detectStudentRecords } from './student-records.mjs';
+import { detectStudentRecords, recordHeadingPrefixEnd } from './student-records.mjs';
 
 export function detectNames(source) {
   return [...new Set(detectStudentRecords(source).map(record => record.name).filter(Boolean))];
@@ -32,15 +32,25 @@ const standardSpellings = {
   확율: '확률', 출석율: '출석률', 합격율: '합격률', 참여률: '참여율', 실천률: '실천율',
 };
 const spellingPattern = new RegExp(Object.keys(standardSpellings).sort((a, b) => b.length - a.length).join('|'), 'gu');
-const spacingWords = {
-  하는것: '하는 것', 한번의: '한 번의', 한번에: '한 번에',
-  있는대로: '있는 대로', 예상한대로: '예상한 대로', 알고있는: '알고 있는',
-  관심있는: '관심 있는', 관심없: '관심 없', '그 중': '그중',
-  관심있: '관심 있', 필요없: '필요 없',
-  했을때: '했을 때', 있을때: '있을 때', 맡은바: '맡은 바',
-  로인해: '로 인해', 에의해: '에 의해', 에따라: '에 따라', 에대한: '에 대한', 에대해: '에 대해',
-};
-const spacingPattern = new RegExp(Object.keys(spacingWords).sort((a, b) => b.length - a.length).join('|'), 'gu');
+const wordPhrase = pattern => new RegExp('(?<![\\p{L}\\p{N}])(?:' + pattern + ')(?![\\p{L}\\p{N}])', 'gu');
+const stateEnding = '(?:는|은|을|고|으며|으나|어서|어|었다|었음|음|이|다|습니다|게|다면|도록|지만|기는|지)';
+const objectParticle = '(?:이|이므로|이라|이라고|은|을|의|과|에|에서|도|만|까지|으로)?';
+const spacingRules = [
+  [wordPhrase('([가-힣]+)([ \\t]*)수([ \\t]*)([있없]' + stateEnding + ')'), match => {
+    const [, modifier, before, after, predicate] = match;
+    const endsInRieul = (modifier.charCodeAt(modifier.length - 1) - 0xac00) % 28 === 8;
+    if (endsInRieul && (!before || !after)) return modifier + (before || ' ') + '수' + (after || ' ') + predicate;
+  }],
+  [wordPhrase('([가-힣]*(?:하는|한|할))(것' + objectParticle + ')'), match => match[1] + ' ' + match[2]],
+  [wordPhrase('([가-힣]*(?:할|했을|있을|없을))(때' + objectParticle + ')'), match => match[1] + ' ' + match[2]],
+  [wordPhrase('(있는|예상한)(대로(?:는|도|만)?)'), match => match[1] + ' ' + match[2]],
+  [wordPhrase('(알고)(있' + stateEnding + ')'), match => match[1] + ' ' + match[2]],
+  [wordPhrase('(관심|필요)([있없]' + stateEnding + ')'), match => match[1] + ' ' + match[2]],
+  [wordPhrase('(한)(번(?:의|에))'), match => match[1] + ' ' + match[2]],
+  [wordPhrase('(맡은)(바(?:를|에|도)?)'), match => match[1] + ' ' + match[2]],
+  [wordPhrase('([가-힣]+로)(인해|인한|인하여)|([가-힣]+에)(의해|의한|의하여|따라|따른|대한|대해|대하여)'),
+    match => (match[1] ?? match[3]) + ' ' + (match[2] ?? match[4])],
+];
 const awkwardPhrases = {
   '반복적으로 반복': '반복', '스스로 자발적으로': '자발적으로', '자발적으로 스스로': '스스로',
   '직접 몸소': '직접', '몸소 직접': '몸소',
@@ -60,10 +70,6 @@ const rules = [
   ['typo', /안됌|않됌|됌/gu, value => value === '됌' ? '됨' : '안 됨', '‘되다’의 명사형은 ‘됨’입니다.'],
   ['typo', spellingPattern, value => standardSpellings[value], '문장에 맞는 표준 표기를 확인하세요.'],
   ['typo', /마이트[ \t]*콘드리아/gu, () => '마이토콘드리아', '과학 교과서에서 쓰는 표기를 확인하세요.'],
-  ['typo', /(?:할|볼|될|있을|없을)수(?:있|없)/gu, value => value.replace('수', ' 수 '), '의존 명사 ‘수’는 앞말 및 뒷말과 띄어 씁니다.'],
-  ['typo', /(?:할|볼|될|있을|없을)수(?![록있없])|(?:한|할)것|할때/gu, value => value.slice(0, -1) + ' ' + value.slice(-1), '의존 명사와 앞말 사이의 띄어쓰기를 확인하세요.'],
-  ['typo', /(?<=\s)수[있없]/gu, value => '수 ' + value[1], '의존 명사 ‘수’ 뒤를 띄어 씁니다.'],
-  ['typo', spacingPattern, value => spacingWords[value], '단어 사이의 띄어쓰기를 확인하세요.'],
   ['typo', /(?:학생|회장|부회장|부원|모둠장|대표|팀원)으로써(?=\s|[,.;]|$)/gu,
     value => value.replace(/써$/u, '서'), '자격이나 지위를 나타낼 때는 ‘으로서’를 씁니다.'],
   ['typo', /[!?]{2,}|。\.|\.(?=\.)\.+/gu, value => value.replace('。', '.').slice(0, 1), '반복된 문장부호가 의도된 표기인지 확인하세요.'],
@@ -96,7 +102,6 @@ function repeatedConnectives(lines, locations) {
 
   function checkParagraph() {
     const text = paragraph.map(row => row.text).join(' ');
-    const matches = [...text.matchAll(/(?<![가-힣])[가-힣]*(?:하였고|했고|하고|며)(?=[\s,.!?。！？;:'"’”)\]]|$)/gu)];
     const sentenceStops = [...text.matchAll(/[!?。！？]+|(?<!\d)\.+|\.+(?!\d)/gu)].map(stop => stop.index + stop[0].length);
     const emit = (match, reason) => {
       const row = paragraph.findLast(item => item.start <= match.index);
@@ -111,6 +116,15 @@ function repeatedConnectives(lines, locations) {
       const sentence = text.slice(start, end);
       const voice = studentVoiceEnding.exec(sentence);
       if (voice) emit({ 0: voice[0], index: start + voice.index }, studentVoiceReason);
+      const tokens = [...sentence.matchAll(/(?<![가-힣])[가-힣]*(?:하였고|했고|하고|며)(?=[\s,.!?。！？;:'"’”)\]]|$)/gu)];
+      const wordCount = sentence.trim().split(/\s+/u).length;
+      for (const ending of ['하고', '며']) {
+        const group = tokens.filter(match => (match[0].endsWith('며') ? '며' : '하고') === ending);
+        if (group.length < 3 && (group.length !== 2 || wordCount < 15)) continue;
+        const match = group[1];
+        emit({ 0: match[0], index: start + match.index }, '한 문장에 ‘-' + ending + '’ 계열 연결 어미가 ' +
+          group.length + '번 반복됩니다. 문장을 나누거나 일부 연결 표현을 바꿔 보세요.');
+      }
       const links = [...sentence.matchAll(/[가-힣]+(?:하면서|되면서|하였으며|하면서도|하면서는|하며|되고|되어|했으나|하였으나|하기에|하도록|했지만|하여|하므로|하고|하였다가)(?=[\s,;.!?]|$)/gu)];
       if (sentence.length >= 145 && links.length >= 5 && new Set(links.map(match => match[0].slice(-2))).size >= 3) {
         const middle = links[Math.floor(links.length / 2)];
@@ -119,29 +133,6 @@ function repeatedConnectives(lines, locations) {
       start = end;
     }
 
-    if (matches.length < 2) return;
-    let sentenceIndex = 0;
-    const tagged = matches.map(match => {
-      while (sentenceIndex < sentenceStops.length && sentenceStops[sentenceIndex] <= match.index) sentenceIndex += 1;
-      return { match, sentence: sentenceIndex, ending: match[0].endsWith('며') ? '며' : '하고' };
-    });
-    for (const ending of ['하고', '며']) {
-      const same = tagged.filter(item => item.ending === ending);
-      if (same.length < 2) continue;
-      const perSentence = new Map();
-      for (const item of same) {
-        const group = perSentence.get(item.sentence) ?? [];
-        group.push(item.match);
-        perSentence.set(item.sentence, group);
-      }
-      const sentence = [...perSentence].find(([index, tokens]) => tokens.length >= 3 ||
-        (tokens.length === 2 && text.slice(sentenceStops[index - 1] ?? 0, sentenceStops[index] ?? text.length)
-          .trim().split(/\s+/u).length >= 15));
-      const group = sentence?.[1] ?? (same.length >= 3 ? same.map(item => item.match) : null);
-      if (!group) continue;
-      emit(group[1], (sentence ? '한 문장' : '한 문단') + '에 ‘-' + ending + '’ 계열 연결 어미가 ' + group.length +
-        '번 반복됩니다. 문장을 나누거나 일부 연결 표현을 바꿔 보세요.');
-    }
   }
 
   for (const [index, text] of lines.entries()) {
@@ -176,7 +167,9 @@ export function reviewSource(source, grade = '', locations = [], dictionaryCandi
   }
   for (const [index, line] of lines.entries()) {
     const lineIssues = [];
+    const headingEnd = recordHeadingPrefixEnd(line);
     const add = (type, match, suggestion, reason, reference) => {
+      if (type === 'typo' && match.index < headingEnd) return;
       const start = Math.max(0, match.index - 48);
       const end = match.index + match[0].length;
       lineIssues.push({
@@ -191,7 +184,14 @@ export function reviewSource(source, grade = '', locations = [], dictionaryCandi
     for (const [type, pattern, suggest, reason] of rules) {
       for (const match of line.matchAll(pattern)) add(type, match, suggest?.(match[0]) ?? null, reason);
     }
+    for (const [pattern, suggest] of spacingRules) {
+      for (const match of line.matchAll(pattern)) {
+        const suggestion = suggest(match);
+        if (suggestion) add('typo', match, suggestion, '앞뒤 어절을 함께 확인해 띄어쓰기를 제안합니다.');
+      }
+    }
     for (const { column, original, suggestion } of dictionaryRows.get(index) ?? []) {
+      if (!/^[가-힣]+$/u.test(suggestion)) continue;
       if (lineIssues.some(issue => issue.type === 'typo' && issue.column < column + original.length &&
         column < issue.column + issue.original.length)) continue;
       add('typo', { 0: original, index: column }, suggestion, '한국어 철자 사전에서 찾은 가까운 후보입니다. 전문용어나 고유명사는 원래 표기를 확인하세요.');

@@ -122,7 +122,21 @@ const headings = [
   [/독서\s*활동\s*상황/u, '독서활동상황'],
   [/학교\s*폭력\s*조치\s*상황/u, '학교폭력 조치상황'],
 ];
+const headingPatterns = [/학교\s*생활\s*기록\s*부/u, ...headings.map(([pattern]) => pattern)];
 const subject = /^(?:\s*(?:\d\s*학년|\d\s*학기|\d)\s*\|\s*)*(?:과목(?:명)?\s*[:：|]\s*([^:：|\n]{1,80})(?=[:：|]|$)|((?:국어|문학|독서|수학|영어|한국사|통합사회|통합과학|사회문제탐구|수학과제탐구|과학과제연구|생명과학|물리학|화학|지구과학|정보|체육|음악|미술)[ⅠⅡ12]?)\s*[:：|])/u;
+
+export function recordHeadingPrefixEnd(line) {
+  const prefix = /^[\s【[(]*(?:\d+\s*[.)-]\s*)?[\s【[(]*/u.exec(line)[0].length;
+  const text = line.slice(prefix);
+  for (const pattern of headingPatterns) {
+    const match = pattern.exec(text);
+    if (match?.index !== 0) continue;
+    const end = prefix + match[0].length;
+    const remainder = line.slice(end);
+    if (/^\s*(?:$|[:：|】)\]]|\d\s*학년)/u.test(remainder)) return end;
+  }
+  return 0;
+}
 
 function headingAt(line) {
   const cells = line.split('|').slice(0, 4).map(cell => cell.trim().replace(/^[\d\s.)【】[\]-]+/u, ''));
