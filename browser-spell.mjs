@@ -3,7 +3,7 @@ let dictionaryWorker;
 export function checkBrowserSpelling(text, pdf) {
   return new Promise((resolve, reject) => {
     try {
-      dictionaryWorker ??= new Worker(new URL('./vendor/spell-worker.js', import.meta.url), { type: 'module' });
+      dictionaryWorker ??= new Worker(new URL('./vendor/spell-worker.js?v=a804f89db5ce', import.meta.url), { type: 'module' });
     } catch (error) {
       reject(error);
       return;
@@ -22,7 +22,7 @@ export function checkBrowserSpelling(text, pdf) {
     const receive = ({ data }) => {
       if (data.error) { fail(); return; }
       cleanup();
-      resolve(data.candidates);
+      resolve(data);
     };
     const timer = setTimeout(fail, 90000);
     dictionaryWorker.addEventListener('message', receive);

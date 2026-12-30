@@ -1,5 +1,5 @@
-import { allowedGuideEnglish, checkRecordGuide } from './record-guide.mjs';
-import { detectStudentRecords, recordHeadingPrefixEnd } from './student-records.mjs';
+import { allowedGuideEnglish, checkRecordGuide } from './record-guide.mjs?v=a804f89db5ce';
+import { detectStudentRecords, recordHeadingPrefixEnd } from './student-records.mjs?v=a804f89db5ce';
 
 export function detectNames(source) {
   return [...new Set(detectStudentRecords(source).map(record => record.name).filter(Boolean))];
@@ -45,6 +45,11 @@ function completeWord(line, match, suggestion) {
 }
 const stateEnding = '(?:는|은|을|고|으며|으나|어서|어|었다|었음|음|이|다|습니다|게|다면|도록|지만|기는|지)';
 const objectParticle = '(?:이|이므로|이라|이라고|은|을|의|과|에|에서|도|만|까지|으로)?';
+const intentionStem = /[가-힣]*하려|(?:가|되|보|살|알|막으|읽으|먹으|적으|찾으)려/u;
+const intentionEnding = /하는|하며|하고|하니|하였음|했음|한다|함/u;
+const intentionalAuxiliary = '(' + intentionStem.source + ')(' + intentionEnding.source + ')';
+const joinedIntention = new RegExp('^' + intentionalAuxiliary + '$', 'u');
+export const isJoinedIntention = word => joinedIntention.test(word);
 const spacingRules = [
   [wordPhrase('([가-힣]+)([ \\t]*)수([ \\t]*)([있없]' + stateEnding + ')'), match => {
     const [, modifier, before, after, predicate] = match;
@@ -58,6 +63,7 @@ const spacingRules = [
   [wordPhrase('(관심|필요)([있없]' + stateEnding + ')'), match => match[1] + ' ' + match[2]],
   [wordPhrase('(한)(번(?:의|에))'), match => match[1] + ' ' + match[2]],
   [wordPhrase('(맡은)(바(?:를|에|도)?)'), match => match[1] + ' ' + match[2]],
+  [wordPhrase(intentionalAuxiliary), match => match[1] + ' ' + match[2]],
   [wordPhrase('([가-힣]+로)(인해|인한|인하여)|([가-힣]+에)(의해|의한|의하여|따라|따른|대한|대해|대하여)'),
     match => (match[1] ?? match[3]) + ' ' + (match[2] ?? match[4])],
 ];
@@ -93,6 +99,9 @@ const rules = [
     '피동 표현이 겹칩니다. 문장에 맞춰 한 번만 쓰는 표현을 검토하세요.', true],
   ['context', /(?<=[가-힣])([을를은는])\1(?=[ \t,.;!?]|$)/gu, value => value[0],
     '같은 조사가 연달아 쓰였습니다. 문장에 필요한 조사를 확인하세요.', true],
+  ['typo', /(?<=[가-힣])(?:을를|를을)(?=[ \t,.;!?]|$)/gu,
+    (_, match, line) => (line.charCodeAt(match.index - 1) - 0xac00) % 28 ? '을' : '를',
+    '목적격 조사가 연달아 쓰였습니다. 앞말에 맞는 조사 하나를 씁니다.'],
   ['context', /생각함을|느꼈음을 보임|매우 우수함을 보임|모습을 보이는 모습을 보임/gu, null, '어미가 거듭되거나 평가가 추상적인 표현입니다. 관찰한 행동이 드러나는지 확인하세요.'],
   ['context', /(?<![가-힣])([가-힣]{2,})[ \t]+\1(?![가-힣])/gu, value => value.split(/\s+/u)[0], '같은 단어가 연이어 나옵니다.'],
 ];
@@ -193,7 +202,7 @@ export function reviewSource(source, grade = '', locations = [], dictionaryCandi
     });
     for (const [type, pattern, suggest, reason, suggestWholeWord] of rules) {
       for (const match of line.matchAll(pattern)) {
-        const suggestion = suggest?.(match[0]) ?? null;
+        const suggestion = suggest?.(match[0], match, line) ?? null;
         if (suggestion && (type === 'typo' || suggestWholeWord)) {
           const complete = completeWord(line, match, suggestion);
           add(type, complete.match, complete.suggestion, reason);

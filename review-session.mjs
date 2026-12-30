@@ -1,5 +1,5 @@
-import { maskSource, reviewSource } from './review.mjs';
-import { buildStudentIndex, detectStudentRecords, studentNumber } from './student-records.mjs';
+import { maskSource, reviewSource } from './review.mjs?v=a804f89db5ce';
+import { buildStudentIndex, detectStudentRecords, studentNumber } from './student-records.mjs?v=a804f89db5ce';
 
 export const maxDocumentBytes = 15 * 1024 * 1024;
 export const reviewLifetime = 15 * 60 * 1000;
@@ -50,7 +50,7 @@ export function stageReview(content, { scanPages = 0, pdf = false, unlinkedRoste
   };
 }
 
-export function finishReview(record, input, dictionaryCandidates = []) {
+export function finishReview(record, input, spelling) {
   if (typeof input.names !== 'string' || input.names.length > 500) {
     throw new ReviewInputError('가릴 이름은 500자 이내로 입력해 주세요.');
   }
@@ -69,8 +69,8 @@ export function finishReview(record, input, dictionaryCandidates = []) {
   const masked = record.count + added.count;
   if (!masked && input.noName !== true) throw new ReviewInputError('가릴 이름을 입력하거나 문서에 학생 이름이 없음을 확인해 주세요.');
   const grade = ['', 'lower', 'senior'].includes(input.grade) ? input.grade : '';
-  const text = added.text.replaceAll('\f', '');
-  const issues = reviewSource(text, grade, locations, dictionaryCandidates).map(issue => {
+  const text = spelling?.text ?? added.text.replaceAll('\f', '');
+  const issues = reviewSource(text, grade, locations, spelling?.candidates).map(issue => {
     const location = locations[issue.line - 1];
     return { ...issue, ...location, student: record.unlinkedPages.has(location?.page) ? undefined : location?.student };
   });
