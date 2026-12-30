@@ -94,6 +94,7 @@ mark { color: #241f16; background: #fff0b0; border-radius: 3px; }
 .guide-checklist ul { margin: 10px 0 0; padding-left: 23px; color: var(--muted); font-size: 13px; }
 .guide-checklist li + li { margin-top: 6px; }
 .more { display: block; margin: 16px auto 0; }
+.site-credit { padding: 0 0 18px; color: var(--muted); font-size: 11px; text-align: right; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 760px) {
   .layout { grid-template-columns: 1fr; }
