@@ -18,11 +18,12 @@ const knownNames = [
   '테슬라', 'Tesla', '오픈AI', 'OpenAI', '넷플릭스', '아마존닷컴', '토스뱅크',
 ];
 const listedName = new RegExp(nameStart + '(?:' + knownNames.sort((a, b) => b.length - a.length).join('|') + ')' + nameEnd, 'gu');
-const namedOrganization = new RegExp(nameStart + '([가-힣A-Za-z0-9]{2,24}?)([ \\t]*)' +
-  '(?:교육지원청|과학기술원|초등학교|중학교|고등학교|대학교|(?:과학|기술|정책|문화|환경|교육)?(?:연구개발원|연구센터|연구원|연구소)|' +
+const researchBody = '(?:과학|기술|정책|문화|환경|교육)(?:연구개발원|연구센터|연구원|연구소)';
+const namedOrganization = new RegExp(nameStart + '([가-힣A-Za-z0-9]{2,24}?)(?:' +
+  '([ \\t]+)' + researchBody + '|교육지원청|과학기술원|초등학교|중학교|고등학교|대학교|연구개발원|연구센터|연구원|연구소|' +
   '진흥원|도서관|박물관|미술관|과학관|문화원|교육청|복지관|보건소|병원|재단|협회|주식회사)' + nameEnd, 'gu');
 const genericOrganization = /^(?:국립|공립|사립|시립|도립|구립|민간|공공|지역|인근|해당|관할|관련|외부|전문|일반|국내|해외|외국|학교|대학|부속|정부|기업|종합|대형|소형|협력|시내|중앙|과학|기술|의료|문화|역사|자연사|교육|청소년|복지|소방|소규모|상급|지방|특수|실업계|인문계|일반계|초등|중등|평생|재단법인|사단법인)+(?:의)?$/u;
-const proseModifier = /(?:한|된|하는|되는|있는|없는|했던|하던|느낀|생긴|에서|에게|으로)$/u;
+const proseModifier = /(?:한|된|하는|되는|있는|없는|했던|하던|느낀|생긴|에서|에게|으로|고|며|면서|지만|거나|도록|다가)$/u;
 const namedField = /(?:기관명|회사명|기업명|업체명|법인명|대학명|학교명)\s*[:：]\s*([\p{L}\p{N}㈜][\p{L}\p{N}㈜ &.·()\-]{0,49}?)(?=\s*(?:[|,;.!?]|$))/dgu;
 const legalCompany = new RegExp(nameStart + '(?:㈜|\\(주\\)|주식회사|유한회사)[ \\t]*([가-힣A-Za-z0-9]{2,24}?)' + nameEnd, 'gu');
 const ambiguousCompany = new RegExp(nameStart + '(?:현대|기아|카카오|애플|아마존|토스)(?=(?:의|에서|에는|와|과)?\\s+' +

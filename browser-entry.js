@@ -46,7 +46,7 @@ globalThis.studentReviewTransport = async (path, body, headers) => {
   forget();
   try {
     const { checkBrowserSpelling } = await import('./browser-spell.mjs');
-    const candidates = await checkBrowserSpelling(result.text);
+    const candidates = await checkBrowserSpelling(result.text, record.pdf);
     return { ...finishReview(record, input, candidates), spellingDictionary: 'checked' };
   } catch {
     return { ...result, spellingDictionary: 'unavailable' };

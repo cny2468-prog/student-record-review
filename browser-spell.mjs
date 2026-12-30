@@ -1,6 +1,6 @@
 let dictionaryWorker;
 
-export function checkBrowserSpelling(text) {
+export function checkBrowserSpelling(text, pdf) {
   return new Promise((resolve, reject) => {
     try {
       dictionaryWorker ??= new Worker(new URL('./vendor/spell-worker.js', import.meta.url), { type: 'module' });
@@ -27,6 +27,6 @@ export function checkBrowserSpelling(text) {
     const timer = setTimeout(fail, 90000);
     dictionaryWorker.addEventListener('message', receive);
     dictionaryWorker.addEventListener('error', fail);
-    dictionaryWorker.postMessage({ text });
+    dictionaryWorker.postMessage({ text, pdf });
   });
 }

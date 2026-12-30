@@ -33,6 +33,16 @@ const standardSpellings = {
 };
 const spellingPattern = new RegExp(Object.keys(standardSpellings).sort((a, b) => b.length - a.length).join('|'), 'gu');
 const wordPhrase = pattern => new RegExp('(?<![\\p{L}\\p{N}])(?:' + pattern + ')(?![\\p{L}\\p{N}])', 'gu');
+const startsInWord = /[가-힣]$/u;
+const endsInWord = /^[가-힣]/u;
+
+function completeWord(line, match, suggestion) {
+  const original = match[0];
+  const end = match.index + original.length;
+  const left = endsInWord.test(original) ? line.slice(0, match.index).match(/[가-힣]+$/u)?.[0] ?? '' : '';
+  const right = startsInWord.test(original) ? line.slice(end).match(/^[가-힣]+/u)?.[0] ?? '' : '';
+  return { match: { 0: left + original + right, index: match.index - left.length }, suggestion: left + suggestion + right };
+}
 const stateEnding = '(?:는|은|을|고|으며|으나|어서|어|었다|었음|음|이|다|습니다|게|다면|도록|지만|기는|지)';
 const objectParticle = '(?:이|이므로|이라|이라고|은|을|의|과|에|에서|도|만|까지|으로)?';
 const spacingRules = [
@@ -80,9 +90,9 @@ const rules = [
     null, studentVoiceReason],
   ['context', /보여지|쓰여지|잊혀지|읽혀지|되어지|이루어져지/gu,
     value => ({ 보여지: '보이', 쓰여지: '쓰이', 잊혀지: '잊히', 읽혀지: '읽히', 되어지: '되', 이루어져지: '이루어지' })[value],
-    '피동 표현이 겹칩니다. 문장에 맞춰 한 번만 쓰는 표현을 검토하세요.'],
-  ['context', /([을를은는이가])\1(?=[ \t,.;!?]|$)/gu, value => value[0],
-    '같은 조사가 연달아 쓰였습니다. 문장에 필요한 조사를 확인하세요.'],
+    '피동 표현이 겹칩니다. 문장에 맞춰 한 번만 쓰는 표현을 검토하세요.', true],
+  ['context', /(?<=[가-힣])([을를은는])\1(?=[ \t,.;!?]|$)/gu, value => value[0],
+    '같은 조사가 연달아 쓰였습니다. 문장에 필요한 조사를 확인하세요.', true],
   ['context', /생각함을|느꼈음을 보임|매우 우수함을 보임|모습을 보이는 모습을 보임/gu, null, '어미가 거듭되거나 평가가 추상적인 표현입니다. 관찰한 행동이 드러나는지 확인하세요.'],
   ['context', /(?<![가-힣])([가-힣]{2,})[ \t]+\1(?![가-힣])/gu, value => value.split(/\s+/u)[0], '같은 단어가 연이어 나옵니다.'],
 ];
@@ -181,8 +191,16 @@ export function reviewSource(source, grade = '', locations = [], dictionaryCandi
     checkRecordGuide(line, lines[index - 1] ?? '', grade, (match, reason, reference, suggestion = null) => {
       add('guide', match, suggestion, reason, reference);
     });
-    for (const [type, pattern, suggest, reason] of rules) {
-      for (const match of line.matchAll(pattern)) add(type, match, suggest?.(match[0]) ?? null, reason);
+    for (const [type, pattern, suggest, reason, suggestWholeWord] of rules) {
+      for (const match of line.matchAll(pattern)) {
+        const suggestion = suggest?.(match[0]) ?? null;
+        if (suggestion && (type === 'typo' || suggestWholeWord)) {
+          const complete = completeWord(line, match, suggestion);
+          add(type, complete.match, complete.suggestion, reason);
+        } else {
+          add(type, match, suggestion, reason);
+        }
+      }
     }
     for (const [pattern, suggest] of spacingRules) {
       for (const match of line.matchAll(pattern)) {
@@ -191,7 +209,8 @@ export function reviewSource(source, grade = '', locations = [], dictionaryCandi
       }
     }
     for (const { column, original, suggestion } of dictionaryRows.get(index) ?? []) {
-      if (!/^[가-힣]+$/u.test(suggestion)) continue;
+      if (!/^[가-힣]+$/u.test(suggestion) || line.slice(column, column + original.length) !== original ||
+          startsInWord.test(line.slice(0, column)) || endsInWord.test(line.slice(column + original.length))) continue;
       if (lineIssues.some(issue => issue.type === 'typo' && issue.column < column + original.length &&
         column < issue.column + issue.original.length)) continue;
       add('typo', { 0: original, index: column }, suggestion, '한국어 철자 사전에서 찾은 가까운 후보입니다. 전문용어나 고유명사는 원래 표기를 확인하세요.');
