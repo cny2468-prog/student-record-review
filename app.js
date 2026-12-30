@@ -192,6 +192,11 @@ function showResult() {
     filterBar.append(button);
   }
   byId('summary').textContent = '검토 후보 ' + result.issues.length + '건 · 이름을 가린 위치 ' + result.masked + '곳';
+  const dictionaryStatus = byId('spelling-dictionary-status');
+  dictionaryStatus.hidden = !result.spellingDictionary;
+  dictionaryStatus.textContent = result.spellingDictionary === 'checked'
+    ? '한국어 철자 사전으로 본문을 확인했습니다.'
+    : '한국어 철자 사전을 사용할 수 없어 기본 맞춤법 규칙으로 확인했습니다.';
   byId('document-text').textContent = result.text;
   activeFilter = 'all';
   renderIssues(true);

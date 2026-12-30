@@ -41,9 +41,16 @@ globalThis.studentReviewTransport = async (path, body, headers) => {
     return {};
   }
   if (!pending || pending.token !== input.token) throw new Error('검토 시간이 만료되었습니다. 파일을 다시 열어 주세요.');
-  const result = finishReview(pending.record, input);
+  const record = pending.record;
+  const result = finishReview(record, input);
   forget();
-  return result;
+  try {
+    const { checkBrowserSpelling } = await import('./browser-spell.mjs');
+    const candidates = await checkBrowserSpelling(result.text);
+    return { ...finishReview(record, input, candidates), spellingDictionary: 'checked' };
+  } catch {
+    return { ...result, spellingDictionary: 'unavailable' };
+  }
 };
 
 await import('./app.js');
