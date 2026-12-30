@@ -1,32 +1,51 @@
 let dictionaryWorker;
 
-export function checkBrowserSpelling(text, pdf) {
+export function checkBrowserSpelling(text, pdf, { signal, onProgress } = {}) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
     try {
-      dictionaryWorker ??= new Worker(new URL('./vendor/spell-worker.js?v=a804f89db5ce', import.meta.url), { type: 'module' });
+      dictionaryWorker ??= new Worker(new URL('./vendor/spell-worker.js?v=e0132ebf547b', import.meta.url), { type: 'module' });
     } catch (error) {
       reject(error);
       return;
     }
+    const worker = dictionaryWorker;
+    let timer;
     const cleanup = () => {
       clearTimeout(timer);
-      dictionaryWorker.removeEventListener('message', receive);
-      dictionaryWorker.removeEventListener('error', fail);
+      worker.removeEventListener('message', receive);
+      worker.removeEventListener('error', fail);
+      signal?.removeEventListener('abort', cancel);
     };
-    const fail = () => {
+    const stop = error => {
       cleanup();
-      dictionaryWorker.terminate();
-      dictionaryWorker = undefined;
-      reject(new Error('일반 철자 사전을 불러오거나 실행하지 못했습니다.'));
+      worker.terminate();
+      if (dictionaryWorker === worker) dictionaryWorker = undefined;
+      reject(error);
+    };
+    const fail = () => stop(new Error('일반 철자 사전을 불러오거나 실행하지 못했습니다.'));
+    const cancel = () => stop(signal.reason);
+    const waitForProgress = () => {
+      clearTimeout(timer);
+      timer = setTimeout(fail, 45000);
     };
     const receive = ({ data }) => {
       if (data.error) { fail(); return; }
+      if (data.progress) {
+        waitForProgress();
+        onProgress?.(data.progress);
+        return;
+      }
       cleanup();
       resolve(data);
     };
-    const timer = setTimeout(fail, 90000);
-    dictionaryWorker.addEventListener('message', receive);
-    dictionaryWorker.addEventListener('error', fail);
-    dictionaryWorker.postMessage({ text, pdf });
+    waitForProgress();
+    worker.addEventListener('message', receive);
+    worker.addEventListener('error', fail);
+    signal?.addEventListener('abort', cancel, { once: true });
+    worker.postMessage({ text, pdf });
   });
 }

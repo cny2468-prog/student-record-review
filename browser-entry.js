@@ -1,4 +1,4 @@
-import { decodeText, finishReview, maxDocumentBytes, reviewLifetime, sampleRecord, stageReview } from './review-session.mjs?v=a804f89db5ce';
+import { decodeText, finishReview, maxDocumentBytes, reviewLifetime, sampleRecord, stageReview } from './review-session.mjs?v=e0132ebf547b';
 
 let pending;
 let expiration;
@@ -17,7 +17,7 @@ function stage(text, options) {
   return { token, ...summary };
 }
 
-globalThis.studentReviewTransport = async (path, body, headers) => {
+globalThis.studentReviewTransport = async (path, body, headers, options) => {
   if (path === 'sample') return stage(sampleRecord);
   if (path === 'file') {
     if (!body?.size) throw new Error('빈 파일입니다.');
@@ -28,10 +28,10 @@ globalThis.studentReviewTransport = async (path, body, headers) => {
     const bytes = new Uint8Array(await body.arrayBuffer());
     if (type === 'txt') return stage(decodeText(bytes));
     if (type === 'hwpx') {
-      const { extractBrowserHwpx } = await import('./browser-hwpx.mjs?v=a804f89db5ce');
+      const { extractBrowserHwpx } = await import('./browser-hwpx.mjs?v=e0132ebf547b');
       return stage(await extractBrowserHwpx(bytes));
     }
-    const { extractBrowserPdf } = await import('./browser-pdf.mjs?v=a804f89db5ce');
+    const { extractBrowserPdf } = await import('./browser-pdf.mjs?v=e0132ebf547b');
     const { text, ...options } = await extractBrowserPdf(bytes);
     return stage(text, { ...options, pdf: true });
   }
@@ -44,13 +44,11 @@ globalThis.studentReviewTransport = async (path, body, headers) => {
   const record = pending.record;
   const result = finishReview(record, input);
   forget();
-  try {
-    const { checkBrowserSpelling } = await import('./browser-spell.mjs?v=a804f89db5ce');
-    const spelling = await checkBrowserSpelling(result.text, record.pdf);
-    return { ...finishReview(record, input, spelling), spellingDictionary: 'checked' };
-  } catch {
-    return { ...result, spellingDictionary: 'unavailable' };
-  }
+  const spellingUpdate = import('./browser-spell.mjs?v=e0132ebf547b')
+    .then(({ checkBrowserSpelling }) => checkBrowserSpelling(result.text, record.pdf, options))
+    .then(spelling => ({ ...finishReview(record, input, spelling), spellingDictionary: 'checked' }))
+    .catch(() => options?.signal?.aborted ? undefined : { ...result, spellingDictionary: 'unavailable' });
+  return { ...result, spellingDictionary: 'pending', spellingUpdate };
 };
 
-await import('./app.js?v=a804f89db5ce');
+await import('./app.js?v=e0132ebf547b');

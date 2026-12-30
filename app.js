@@ -16,11 +16,12 @@ let result;
 let activeFilter = 'all';
 let shown = 0;
 let busy = false;
+let spellingController;
 
-async function api(path, body, headers = {}) {
-  if (globalThis.studentReviewTransport) return globalThis.studentReviewTransport(path, body, headers);
+async function api(path, body, headers = {}, options = {}) {
+  if (globalThis.studentReviewTransport) return globalThis.studentReviewTransport(path, body, headers, options);
   const response = await fetch('/api/' + path, {
-    method: 'POST', headers: { 'X-Review-Request': '1', ...headers }, body,
+    method: 'POST', headers: { 'X-Review-Request': '1', ...headers }, body, signal: options.signal,
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error);
@@ -110,7 +111,7 @@ function studentLabel(student) {
   return student.name || '학생 ' + student.id;
 }
 
-function renderIssues(reset) {
+function renderIssues(reset, limit = pageSize) {
   const selected = studentFilter.value;
   const studentIssues = selected ? result.issues.filter(issue => String(issue.student ?? 'unknown') === selected) : result.issues;
   const filtered = activeFilter === 'all' ? studentIssues : studentIssues.filter(issue => issue.type === activeFilter);
@@ -123,7 +124,7 @@ function renderIssues(reset) {
   if (!filtered.length) issues.replaceChildren(item('p', '이 항목에서 발견한 검토 후보가 없습니다.', 'hint'));
   const fragment = document.createDocumentFragment();
   let firstNewCard;
-  for (const issue of filtered.slice(shown, shown + pageSize)) {
+  for (const issue of filtered.slice(shown, shown + limit)) {
     const card = item('article', '', 'issue');
     firstNewCard ??= card;
     const snippet = item('p', '', 'snippet');
@@ -144,7 +145,7 @@ function renderIssues(reset) {
     fragment.append(card);
   }
   issues.append(fragment);
-  shown = Math.min(shown + pageSize, filtered.length);
+  shown = Math.min(shown + limit, filtered.length);
   more.hidden = shown >= filtered.length;
   byId('filter-status').textContent = labels[activeFilter] + ' ' + filtered.length + '건 중 ' + shown + '건 표시';
   for (const button of filterBar.children) {
@@ -157,7 +158,9 @@ function renderIssues(reset) {
   }
 }
 
-function showResult() {
+function showResult(update = false) {
+  const selectedStudent = studentFilter.value;
+  const previousCount = shown;
   studentsById.clear();
   studentFilter.replaceChildren(item('option', '전체 학생'));
   studentFilter.firstChild.value = '';
@@ -172,6 +175,9 @@ function showResult() {
     unknown.value = 'unknown';
     studentFilter.append(unknown);
   }
+  if (update && [...studentFilter.options].some(option => option.value === selectedStudent)) {
+    studentFilter.value = selectedStudent;
+  }
   byId('student-filter-wrap').hidden = studentFilter.children.length < 3;
   const identified = byId('single-student');
   identified.hidden = result.students.length !== 1;
@@ -181,29 +187,36 @@ function showResult() {
   } else {
     identified.textContent = '';
   }
-  filterBar.replaceChildren();
-  for (const [type, label] of Object.entries(labels)) {
-    const button = item('button', label, 'filter');
-    button.dataset.type = type;
-    button.addEventListener('click', () => {
-      activeFilter = type;
-      renderIssues(true);
-    });
-    filterBar.append(button);
+  if (!update) {
+    filterBar.replaceChildren();
+    for (const [type, label] of Object.entries(labels)) {
+      const button = item('button', label, 'filter');
+      button.dataset.type = type;
+      button.addEventListener('click', () => {
+        activeFilter = type;
+        renderIssues(true);
+      });
+      filterBar.append(button);
+    }
+    activeFilter = 'all';
   }
   byId('summary').textContent = '검토 후보 ' + result.issues.length + '건 · 이름을 가린 위치 ' + result.masked + '곳';
   const dictionaryStatus = byId('spelling-dictionary-status');
   dictionaryStatus.hidden = !result.spellingDictionary;
-  dictionaryStatus.textContent = result.spellingDictionary === 'checked'
-    ? '한국어 철자 사전으로 본문을 확인했습니다.'
-    : '한국어 철자 사전을 사용할 수 없어 기본 맞춤법 규칙으로 확인했습니다.';
+  const statusText = {
+    checked: '한국어 철자 사전으로 본문을 확인했습니다.',
+    pending: '기본 검토 결과입니다. 한국어 철자 사전 검사 결과는 완료되면 여기 표시됩니다.',
+    unavailable: '한국어 철자 사전을 사용할 수 없어 기본 맞춤법 규칙으로 확인했습니다.',
+  };
+  dictionaryStatus.textContent = statusText[result.spellingDictionary] ?? '';
   byId('document-text').textContent = result.text;
-  activeFilter = 'all';
-  renderIssues(true);
-  stage(2);
+  renderIssues(true, Math.max(pageSize, update ? previousCount : 0));
+  if (!update) stage(2);
 }
 
 function reset() {
+  spellingController?.abort();
+  spellingController = undefined;
   if (staged) void api('discard', JSON.stringify({ token: staged.token })).catch(() => {});
   staged = undefined;
   result = undefined;
@@ -255,15 +268,39 @@ byId('mask-form').addEventListener('submit', async event => {
     return;
   }
   setBusy(true, '가려진 본문을 검토하는 중입니다…');
+  const controller = new AbortController();
+  spellingController = controller;
+  let lastProgress = 0;
   try {
-    result = await api('review', JSON.stringify({
+    const { spellingUpdate, ...initialResult } = await api('review', JSON.stringify({
       token: staged.token, names: names.value, noName: noName.checked, grade: byId('grade').value,
       showNames: byId('show-names').checked,
-    }));
+    }), {}, {
+      signal: controller.signal,
+      onProgress: ({ done, total }) => {
+        if (controller.signal.aborted || result?.spellingDictionary !== 'pending' ||
+            !total || performance.now() - lastProgress < 1000) return;
+        lastProgress = performance.now();
+        byId('spelling-dictionary-status').textContent =
+          '한국어 철자 사전 검사 중 · 확인할 단어 ' + done + '/' + total;
+      },
+    });
+    result = initialResult;
     staged = undefined;
     names.value = '';
     showResult();
+    if (spellingUpdate) {
+      void spellingUpdate.then(next => {
+        if (!next || controller.signal.aborted) return;
+        result = next;
+        spellingController = undefined;
+        showResult(true);
+      });
+    } else {
+      spellingController = undefined;
+    }
   } catch (error) {
+    spellingController = undefined;
     showError(error.message || '검토를 완료하지 못했습니다.');
   } finally {
     setBusy(false);
@@ -275,6 +312,7 @@ more.addEventListener('click', () => renderIssues(false));
 studentFilter.addEventListener('change', () => renderIssues(true));
 setBusy(false);
 window.addEventListener('pagehide', () => {
+  spellingController?.abort();
   if (!staged) return;
   if (globalThis.studentReviewTransport) {
     void api('discard', JSON.stringify({ token: staged.token })).catch(() => {});
