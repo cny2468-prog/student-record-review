@@ -1,6 +1,6 @@
 const byId = id => document.getElementById(id);
 const panels = ['upload', 'mask', 'results'];
-const labels = { all: '전체', typo: '오타·띄어쓰기', english: '영어 표기', context: '어색한 표현', guide: '기재 기준' };
+const labels = { all: '전체', typo: '맞춤법·띄어쓰기', english: '영어 표기', context: '어색한 표현', guide: '기재 기준' };
 const fileInput = byId('file');
 const drop = byId('drop');
 const names = byId('names');
