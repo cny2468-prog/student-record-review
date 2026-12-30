@@ -24,7 +24,9 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, select:focus-visi
 .local { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; padding: 5px 11px; border-radius: 30px; color: #22634e; background: #eaf5ef; white-space: nowrap; }
 .local span { width: 7px; height: 7px; border-radius: 50%; background: #338368; }
 main { padding: 55px 0 60px; }
+.intro-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .intro h1 { margin: 0; letter-spacing: -.065em; line-height: 1.18; font-size: clamp(30px, 6vw, 48px); font-weight: 850; }
+.site-credit { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .intro p { color: var(--muted); margin: 14px 0 0; }
 .steps { display: flex; gap: clamp(13px, 5vw, 42px); align-items: center; margin: 35px 0 24px; padding: 0; list-style: none; }
 .steps li { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; color: var(--muted); }
@@ -94,7 +96,6 @@ mark { color: #241f16; background: #fff0b0; border-radius: 3px; }
 .guide-checklist ul { margin: 10px 0 0; padding-left: 23px; color: var(--muted); font-size: 13px; }
 .guide-checklist li + li { margin-top: 6px; }
 .more { display: block; margin: 16px auto 0; }
-.site-credit { padding: 0 0 18px; color: var(--muted); font-size: 11px; text-align: right; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 760px) {
   .layout { grid-template-columns: 1fr; }
