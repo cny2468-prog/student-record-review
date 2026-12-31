@@ -7,6 +7,9 @@ const specialCourses = /수과탐|사문탐|과과연|수학\s*과제\s*탐구|�
 const allowedCourseHeading = new RegExp('^\\s*(?:교과(?:명)?\\s*[:：]\\s*)?(?:' + specialCourses.source + ')\\s*[:：|]?\\s*$', 'u');
 const officerRole = /전교\s*학생자치회\s*(?:부?회장)|학급\s*자치회\s*(?:부?회장)|(?:전교|학급)\s*부?회장/u;
 const periodPattern = /(?<!\d)(2026)\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{1,2})\s*\.?\s*[-~–—∼～]\s*(20\d{2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{1,2})\.?/gu;
+const officerDateLabel = /(?:임\s*기|재임\s*기간|임원\s*활동\s*기간|(?:부?회장|부?반장|부장|차장)(?:직|으로서|으로|의\s*임기)?)[\s:：,([【|]*$/u;
+const officerDateNotation = /(?<![\d.])(?:\d{4}[ \t]*[./-][ \t]*)?(?<month>0?[1-9]|1[0-2])[ \t]*[./-][ \t]*(?<day>0?[1-9]|[12]\d|3[01])\.?(?!\d)/dgu;
+const periodRangeConnector = /^\s*[-~–—∼～]\s*$/u;
 const nameStart = '(?<![\\p{L}\\p{N}])';
 const nameEnd = '(?=(?:으로부터|에서부터|이었다|이다|이며|이고|이라는|에서의|에서는|에서도|으로|에서|에게|까지|부터|보다|와의|과의|에는|에도|와|과|은|는|이|가|을|를|의|에|로|도|만)?(?![\\p{L}\\p{N}]))';
 const knownNames = [
@@ -65,6 +68,29 @@ function compatiblePeriods(line, role, grade) {
   return [...first, ...second, ...annual];
 }
 
+function checkOfficerDateFormatting(line, previous, add) {
+  const source = previous + '\n' + line;
+  const lineStart = previous.length + 1;
+  let lastDateEnd;
+  for (const match of source.matchAll(officerDateNotation)) {
+    const followsLabel = officerDateLabel.test(source.slice(0, match.index));
+    const continuesPeriod = lastDateEnd !== undefined && periodRangeConnector.test(source.slice(lastDateEnd, match.index));
+    lastDateEnd = followsLabel || continuesPeriod ? match.index + match[0].length : undefined;
+    if (lastDateEnd === undefined || match.index < lineStart) continue;
+
+    let suggestion = match[0];
+    for (const part of ['day', 'month']) {
+      if (match.groups[part].length === 2) continue;
+      const offset = match.indices.groups[part][0] - match.index;
+      suggestion = suggestion.slice(0, offset) + '0' + suggestion.slice(offset);
+    }
+    if (suggestion !== match[0]) {
+      add({ 0: match[0], index: match.index - lineStart },
+        '임원 임기 날짜의 월과 일은 두 자리로 씁니다. 한 자리 숫자 앞에 0을 붙여 주세요.', officerDates, suggestion);
+    }
+  }
+}
+
 export function checkRecordGuide(line, previous, grade, add) {
   const tableHeading = /^\s*[\d.)]*\s*(?:수상경력|자격증\s*및\s*인증\s*취득상황)(?:\s*\|.*|\s*)$/u.test(line);
   if (!tableHeading) {
@@ -112,6 +138,7 @@ export function checkRecordGuide(line, previous, grade, add) {
     add(match, '임원 명칭을 연수자료에 안내된 정식 명칭으로 확인하세요.', officerDates,
       council + ' ' + (match[0].includes('부회장') ? '부회장' : '회장'));
   }
+  checkOfficerDateFormatting(line, previous, add);
   for (const match of line.matchAll(periodPattern)) {
     const prefix = line.slice(0, match.index);
     const role = officerRole.exec(prefix)?.[0] ?? (!prefix.trim() ? officerRole.exec(previous)?.[0] : undefined);

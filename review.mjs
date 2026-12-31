@@ -1,5 +1,5 @@
-import { allowedGuideEnglish, checkRecordGuide } from './record-guide.mjs?v=e0132ebf547b';
-import { detectStudentRecords, recordHeadingPrefixEnd } from './student-records.mjs?v=e0132ebf547b';
+import { allowedGuideEnglish, checkRecordGuide } from './record-guide.mjs?v=b2ecff817847';
+import { detectStudentRecords, recordHeadingPrefixEnd } from './student-records.mjs?v=b2ecff817847';
 
 export function detectNames(source) {
   return [...new Set(detectStudentRecords(source).map(record => record.name).filter(Boolean))];

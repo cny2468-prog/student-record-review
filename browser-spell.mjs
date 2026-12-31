@@ -7,7 +7,7 @@ export function checkBrowserSpelling(text, pdf, { signal, onProgress } = {}) {
       return;
     }
     try {
-      dictionaryWorker ??= new Worker(new URL('./vendor/spell-worker.js?v=e0132ebf547b', import.meta.url), { type: 'module' });
+      dictionaryWorker ??= new Worker(new URL('./vendor/spell-worker.js?v=b2ecff817847', import.meta.url), { type: 'module' });
     } catch (error) {
       reject(error);
       return;

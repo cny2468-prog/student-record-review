@@ -1,4 +1,4 @@
-import { readPdfRoster, readRecordTable } from './pdf-record-tables.mjs?v=e0132ebf547b';
+import { readPdfRoster, readRecordTable } from './pdf-record-tables.mjs?v=b2ecff817847';
 
 export class PdfError extends Error {}
 
