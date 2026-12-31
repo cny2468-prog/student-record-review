@@ -1,5 +1,5 @@
-import { maskSource, reviewSource } from './review.mjs?v=b2ecff817847';
-import { buildStudentIndex, detectStudentRecords, studentNumber } from './student-records.mjs?v=b2ecff817847';
+import { maskSource, reviewSource } from './review.mjs?v=0717585f20d8';
+import { buildStudentIndex, detectStudentRecords, studentNumber } from './student-records.mjs?v=0717585f20d8';
 
 export const maxDocumentBytes = 15 * 1024 * 1024;
 export const reviewLifetime = 15 * 60 * 1000;

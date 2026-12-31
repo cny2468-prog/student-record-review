@@ -1,5 +1,5 @@
-import { allowedGuideEnglish, checkRecordGuide } from './record-guide.mjs?v=b2ecff817847';
-import { detectStudentRecords, recordHeadingPrefixEnd } from './student-records.mjs?v=b2ecff817847';
+import { allowedGuideEnglish, checkRecordGuide } from './record-guide.mjs?v=0717585f20d8';
+import { detectStudentRecords, recordHeadingPrefixEnd } from './student-records.mjs?v=0717585f20d8';
 
 export function detectNames(source) {
   return [...new Set(detectStudentRecords(source).map(record => record.name).filter(Boolean))];
@@ -60,6 +60,7 @@ const spacingRules = [
   [wordPhrase('([가-힣]*(?:할|했을|있을|없을))(때' + objectParticle + ')'), match => match[1] + ' ' + match[2]],
   [wordPhrase('(있는|예상한)(대로(?:는|도|만)?)'), match => match[1] + ' ' + match[2]],
   [wordPhrase('(알고)(있' + stateEnding + ')'), match => match[1] + ' ' + match[2]],
+  [wordPhrase('([가-힣]+지)(않(?:는|은|을|고|으며|아|아서|았음|았다|음|다|습니다|지만|도록))'), match => match[1] + ' ' + match[2]],
   [wordPhrase('(관심|필요)([있없]' + stateEnding + ')'), match => match[1] + ' ' + match[2]],
   [wordPhrase('(한)(번(?:의|에))'), match => match[1] + ' ' + match[2]],
   [wordPhrase('(맡은)(바(?:를|에|도)?)'), match => match[1] + ' ' + match[2]],
@@ -217,12 +218,22 @@ export function reviewSource(source, grade = '', locations = [], dictionaryCandi
         if (suggestion) add('typo', match, suggestion, '앞뒤 어절을 함께 확인해 띄어쓰기를 제안합니다.');
       }
     }
-    for (const { column, original, suggestion } of dictionaryRows.get(index) ?? []) {
-      if (!/^[가-힣]+$/u.test(suggestion) || line.slice(column, column + original.length) !== original ||
+    for (const { column, original, suggestion, kind } of dictionaryRows.get(index) ?? []) {
+      const spacing = kind === 'spacing' && /^[가-힣]+(?: [가-힣]+)+$/u.test(suggestion) &&
+        suggestion.replaceAll(' ', '') === original;
+      if ((!spacing && !/^[가-힣]+$/u.test(suggestion)) || line.slice(column, column + original.length) !== original ||
           startsInWord.test(line.slice(0, column)) || endsInWord.test(line.slice(column + original.length))) continue;
       if (lineIssues.some(issue => issue.type === 'typo' && issue.column < column + original.length &&
         column < issue.column + issue.original.length)) continue;
-      add('typo', { 0: original, index: column }, suggestion, '한국어 철자 사전에서 찾은 가까운 후보입니다. 전문용어나 고유명사는 원래 표기를 확인하세요.');
+      const reason = spacing ? '조사와 서술어 또는 연결 어미를 확인해 어절 사이에 띄어쓰기를 제안합니다.'
+        : '한국어 철자 사전에서 찾은 가까운 후보입니다. 전문용어나 고유명사는 원래 표기를 확인하세요.';
+      add('typo', { 0: original, index: column }, suggestion, reason);
+    }
+    for (const match of line.matchAll(/(?<=[\p{L}\p{N}.,!?。！？])[ \u00a0]{2,}(?=[\p{L}\p{N}])/gu)) {
+      const left = line.slice(0, match.index).match(/[^\s|]+$/u)[0];
+      const right = line.slice(match.index + match[0].length).match(/^[^\s|]+/u)[0];
+      add('typo', { 0: left + match[0] + right, index: match.index - left.length }, left + ' ' + right,
+        '어절 사이의 공백을 한 칸으로 줄이세요.');
     }
     for (const { match, reason } of repetitions.get(index) ?? []) add('context', match, null, reason);
     for (const match of line.matchAll(/\b[A-Za-z][A-Za-z0-9]*(?:[-.'’][A-Za-z0-9]+)*\b/g)) {

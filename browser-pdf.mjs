@@ -1,4 +1,4 @@
-import { parsePdf, PdfError, validatePdfHeader } from './pdf-core.mjs?v=b2ecff817847';
+import { parsePdf, PdfError, validatePdfHeader } from './pdf-core.mjs?v=0717585f20d8';
 
 const asset = path => new URL('./vendor/' + path, import.meta.url).href;
 

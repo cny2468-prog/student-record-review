@@ -1,4 +1,4 @@
-import { decodeText, finishReview, maxDocumentBytes, reviewLifetime, sampleRecord, stageReview } from './review-session.mjs?v=b2ecff817847';
+import { decodeText, finishReview, maxDocumentBytes, reviewLifetime, sampleRecord, stageReview } from './review-session.mjs?v=0717585f20d8';
 
 let pending;
 let expiration;
@@ -28,10 +28,10 @@ globalThis.studentReviewTransport = async (path, body, headers, options) => {
     const bytes = new Uint8Array(await body.arrayBuffer());
     if (type === 'txt') return stage(decodeText(bytes));
     if (type === 'hwpx') {
-      const { extractBrowserHwpx } = await import('./browser-hwpx.mjs?v=b2ecff817847');
+      const { extractBrowserHwpx } = await import('./browser-hwpx.mjs?v=0717585f20d8');
       return stage(await extractBrowserHwpx(bytes));
     }
-    const { extractBrowserPdf } = await import('./browser-pdf.mjs?v=b2ecff817847');
+    const { extractBrowserPdf } = await import('./browser-pdf.mjs?v=0717585f20d8');
     const { text, ...options } = await extractBrowserPdf(bytes);
     return stage(text, { ...options, pdf: true });
   }
@@ -44,11 +44,11 @@ globalThis.studentReviewTransport = async (path, body, headers, options) => {
   const record = pending.record;
   const result = finishReview(record, input);
   forget();
-  const spellingUpdate = import('./browser-spell.mjs?v=b2ecff817847')
+  const spellingUpdate = import('./browser-spell.mjs?v=0717585f20d8')
     .then(({ checkBrowserSpelling }) => checkBrowserSpelling(result.text, record.pdf, options))
     .then(spelling => ({ ...finishReview(record, input, spelling), spellingDictionary: 'checked' }))
     .catch(() => options?.signal?.aborted ? undefined : { ...result, spellingDictionary: 'unavailable' });
   return { ...result, spellingDictionary: 'pending', spellingUpdate };
 };
 
-await import('./app.js?v=b2ecff817847');
+await import('./app.js?v=0717585f20d8');

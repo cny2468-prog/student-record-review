@@ -1,8 +1,10 @@
-import { readPdfRoster, readRecordTable } from './pdf-record-tables.mjs?v=b2ecff817847';
+import { readPdfRoster, readRecordTable } from './pdf-record-tables.mjs?v=0717585f20d8';
 
 export class PdfError extends Error {}
 
-export function pdfLines(items) {
+const isSpaceItem = item => /^[ \u00a0]+$/u.test(item.str ?? '');
+
+export function pdfLines(items, spaceItems = items.filter(isSpaceItem)) {
   const positioned = items.filter(item => item.str?.trim()).map(item => ({
     text: item.str.trim(),
     leadingSpace: /^\s/u.test(item.str),
@@ -11,6 +13,7 @@ export function pdfLines(items) {
     y: item.transform[5],
     width: item.width,
     size: Math.max(4, Math.hypot(item.transform[2], item.transform[3])),
+    font: item.fontName,
   })).sort((a, b) => b.y - a.y || a.x - b.x);
   const rows = [];
   for (const item of positioned) {
@@ -28,7 +31,15 @@ export function pdfLines(items) {
       const previous = pieces[index - 1];
       const current = pieces[index];
       const gap = (current.x - previous.x - previous.width) / Math.min(previous.size, current.size);
-      const separator = gap > 1.6 ? ' | ' : gap > 0.12 || previous.trailingSpace || current.leadingSpace ? ' ' : '';
+      // PDF.js can collapse multiple spaces into one unusually wide space item.
+      const wideWordSpace = gap >= 0.62 && gap <= 1.2 && previous.font && previous.font === current.font &&
+        Math.abs(previous.size - current.size) < 0.5 && /[가-힣0-9.,!?]$/u.test(previous.text) &&
+        /^[가-힣0-9]/u.test(current.text) && spaceItems.some(space => space.fontName === previous.font &&
+          Math.abs(space.transform[5] - previous.y) <= previous.size * 0.12 &&
+          Math.abs(space.transform[4] - previous.x - previous.width) <= previous.size * 0.12 &&
+          space.width >= previous.size * 0.75);
+      const separator = gap > 1.6 ? ' | ' : wideWordSpace ? '  '
+        : gap > 0.12 || previous.trailingSpace || current.leadingSpace ? ' ' : '';
       line += separator + current.text;
     }
     return line;
@@ -64,10 +75,12 @@ export async function parsePdf(pdfjs, bytes, options, recognizeScans) {
         transform[5] *= -1;
         return { ...item, transform };
       });
-      const table = readRecordTable(positioned, viewport, pdfLines, previous);
-      const text = table?.text || pdfLines(positioned);
+      const spaceItems = positioned.filter(isSpaceItem);
+      const readLines = items => pdfLines(items, spaceItems);
+      const table = readRecordTable(positioned, viewport, readLines, previous);
+      const text = table?.text || readLines(positioned);
       if (!table?.text) {
-        const roster = readPdfRoster(positioned, viewport, pdfLines);
+        const roster = readPdfRoster(positioned, viewport, readLines);
         if (roster.length) unlinkedRoster.push({ page: number, roster });
       }
       previous = table?.last;

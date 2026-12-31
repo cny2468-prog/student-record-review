@@ -1,4 +1,4 @@
-import { decodeText, ReviewInputError } from './review-session.mjs?v=b2ecff817847';
+import { decodeText, ReviewInputError } from './review-session.mjs?v=0717585f20d8';
 
 export async function extractBrowserHwpx(bytes) {
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 3 || bytes[3] !== 4) {
